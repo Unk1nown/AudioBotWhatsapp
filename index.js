@@ -13,7 +13,14 @@ import {
   DisconnectReason
 } from '@whiskeysockets/baileys'
 
-import { makeSticker, extractAudio, hasAudioStream, MAX_STICKER_BYTES } from './lib/convert.js'
+import {
+  makeSticker,
+  extractAudio,
+  hasAudioStream,
+  downloadVideo,
+  firstUrl,
+  MAX_STICKER_BYTES
+} from './lib/convert.js'
 import { installSoundStickerSupport, sendSoundSticker } from './lib/soundSticker.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -48,6 +55,7 @@ const MENU = `🎵 *AudioBotWhatsapp*
 *${CONFIG.prefix}menu* — este menú.
 
 Notas:
+• También acepto un link: *!audio https://tiktok.com/...* (TikTok, YouTube, Instagram, X, Facebook y los que soporte yt-dlp).
 • El video se recorta a los primeros segundos para que el sticker quepa en 1 MB.
 • Los stickers con sonido solo suenan en WhatsApp actualizado (función en despliegue desde nov/2026).`
 
@@ -170,16 +178,19 @@ async function processMessage(sock, msg) {
   const ownMedia = findMedia(content)
   const media = ownMedia ? { ...ownMedia, key: msg.key } : quotedMedia
 
-  if (!media) {
+  const quotedText = messageText(unwrap(contextInfoOf(content)?.quotedMessage))
+  const link = firstUrl(body) || firstUrl(quotedText)
+
+  if (!media && !link) {
     await reply(
       action === 'sound'
-        ? 'Para el sticker con audio mándame un *video* con el comando escrito en el pie (o responde a un video con el comando).'
-        : 'Mándame un video, un gif o una imagen con el comando (o respóndele a uno con el comando).'
+        ? 'Para el sticker con audio mándame un *video* con el comando (o pega un link de TikTok, YouTube, Instagram...), o responde a un video con el comando.'
+        : 'Mándame un video, un gif o una imagen (o un link) con el comando, o respóndele a uno con el comando.'
     )
     return
   }
 
-  if (media.kind === 'audio') {
+  if (media && media.kind === 'audio') {
     await reply('Eso es un audio suelto: para hacer el sticker mándame el *video* que tiene ese audio.')
     return
   }
@@ -188,20 +199,28 @@ async function processMessage(sock, msg) {
 
   const workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'wa-sticker-'))
   try {
-    const buffer = await downloadMedia(sock, media)
-    if (!buffer?.length) {
-      await reply('No pude descargar el archivo, prueba a reenviarlo.')
-      await react('❌')
-      return
-    }
+    let input
+    let kind = media?.kind
 
-    const input = path.join(workDir, 'input')
-    await fs.writeFile(input, buffer)
+    if (media) {
+      const buffer = await downloadMedia(sock, media)
+      if (!buffer?.length) {
+        await reply('No pude descargar el archivo, prueba a reenviarlo.')
+        await react('❌')
+        return
+      }
+
+      input = path.join(workDir, 'input')
+      await fs.writeFile(input, buffer)
+    } else {
+      input = await downloadVideo(link, workDir)
+      kind = 'video'
+    }
 
     const sticker = await makeSticker(input, workDir)
 
     let audio = null
-    if (action === 'sound' && media.kind !== 'image' && (await hasAudioStream(input))) {
+    if (action === 'sound' && kind !== 'image' && (await hasAudioStream(input))) {
       const audioFile = path.join(workDir, 'audio.ogg')
       audio = { ...(await extractAudio(input, audioFile, sticker.seconds)), file: audioFile }
     }
@@ -228,7 +247,17 @@ async function processMessage(sock, msg) {
   } catch (error) {
     CONFIG.logger.error({ err: error }, 'fallo procesando sticker')
     await react('❌')
-    await reply(`No pude crear el sticker 😅\n${String(error?.message || error).slice(0, 300)}`)
+
+    const detail = String(error?.message || error)
+    let text = detail.slice(0, 300)
+
+    if (/spawn .*(yt-dlp|youtube-dl).*ENOENT|yt-dlp: (command )?not found/.test(detail)) {
+      text = 'Me falta `yt-dlp` para bajar links. En Termux: pkg install -y yt-dlp (o python -m pip install -U yt-dlp).'
+    } else if (/spawn .*(ffmpeg|ffprobe).*ENOENT/.test(detail)) {
+      text = 'Me falta `ffmpeg`. En Termux: pkg install -y ffmpeg.'
+    }
+
+    await reply(`No pude crear el sticker 😅\n${text}`)
   } finally {
     await fs.rm(workDir, { recursive: true, force: true }).catch(() => {})
   }

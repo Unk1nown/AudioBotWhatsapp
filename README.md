@@ -8,7 +8,11 @@ Bot de WhatsApp pensado para correr en **Termux**: mandas un video con `!audio` 
 !menu    → ayuda
 ```
 
-Funciona con el video adjunto al comando o respondiendo (citando) a un video con el comando.
+Funciona de tres formas:
+
+- `!audio` con un video adjunto (como pie del mensaje).
+- Respondiendo (citando) a un video con el comando.
+- Con un **link**: `!audio https://www.tiktok.com/@usuario/video/123...` — sirve TikTok, YouTube (incluido Shorts), Instagram, X, Facebook, Twitch, Reddit y todo lo que soporte `yt-dlp`.
 
 ---
 
@@ -40,7 +44,7 @@ Baileys 7 todavía no define los campos 134 y 26, así que `lib/soundSticker.js`
 
 ```bash
 pkg update -y && pkg upgrade -y
-pkg install -y nodejs-lts git ffmpeg
+pkg install -y nodejs-lts git ffmpeg yt-dlp
 
 # trae el proyecto
 git clone https://github.com/Unk1nown/AudioBotWhatsapp.git
@@ -65,13 +69,14 @@ npm start                 # Ctrl+B, luego D para salir sin cerrar
 
 Y desactiva la optimización de batería para Termux en los ajustes de Android.
 
-### Comprobar ffmpeg
+### Comprobar ffmpeg y yt-dlp
 
 ```bash
 ffmpeg -hide_banner -encoders | grep -E "libwebp|libopus"
+yt-dlp --version
 ```
 
-Deben aparecer `libwebp` y `libopus` (el paquete `ffmpeg` de Termux los trae).
+Deben aparecer `libwebp` y `libopus` (el paquete `ffmpeg` de Termux los trae) y la versión de `yt-dlp`. Si en tu Termux no hay paquete `yt-dlp`: `python -m pip install -U yt-dlp`.
 
 ---
 
@@ -99,6 +104,8 @@ Deben aparecer `libwebp` y `libopus` (el paquete `ffmpeg` de Termux los trae).
 | Duración / calidad del sticker | `LADDER` en `lib/convert.js` |
 | Peso máximo del sticker | `MAX_STICKER_BYTES` en `lib/convert.js` |
 | Bitrate del audio | `-b:a` en `extractAudio()` (`lib/convert.js`) |
+| Ruta de yt-dlp | `YTDLP_PATH=/ruta/yt-dlp npm start` |
+| Cookies para links con login | `YTDLP_COOKIES=/ruta/cookies.txt npm start` |
 | Logs | `LOG_LEVEL=info npm start` |
 
 ---
@@ -108,6 +115,8 @@ Deben aparecer `libwebp` y `libopus` (el paquete `ffmpeg` de Termux los trae).
 - **El sticker sale sin sonido en el otro teléfono**: los sound stickers están en despliegue gradual; el WhatsApp del que recibe tiene que ser una versión con la función. WhatsApp además los controla por cuenta (`sound_stickers_consumption_enabled` / `sound_stickers_audio_playing_enabled`).
 - **El audio y la animación no duran lo mismo en el cliente**: WhatsApp no lo valida, pero algunos clientes repiten el audio en bucle cuando es más largo.
 - **El EXIF `sound-sha256` del WebP no se agrega**: WhatsApp Web lo escribe, pero el vínculo real va en el protobuf. Si en el futuro el servidor lo exige, hay que añadirlo.
+- **Links que fallan**: Instagram, Facebook y algunos videos privados piden sesión. Exporta tus cookies del navegador (formato Netscape) y arranca con `YTDLP_COOKIES=/ruta/cookies.txt npm start`. YouTube a veces pide un `yt-dlp` reciente: `pkg upgrade yt-dlp`.
+- **El video del link se baja a 480p como máximo**: es un sticker de 512 px, no tiene sentido más calidad.
 - **Formato no oficial y cambiante**: el campo 134 se obtuvo por ingeniería inversa. Una actualización de WhatsApp puede romperlo.
 - **Riesgo de ban**: es una librería no oficial (Baileys). Usa un número que no te importe perder.
 
@@ -117,6 +126,6 @@ Deben aparecer `libwebp` y `libopus` (el paquete `ffmpeg` de Termux los trae).
 
 ```
 index.js             conexión, QR, comandos y flujo de cada mensaje
-lib/convert.js       ffmpeg: video → WebP 512x512, audio → Ogg/Opus
+lib/convert.js       yt-dlp (links) + ffmpeg: video → WebP 512x512, audio → Ogg/Opus
 lib/soundSticker.js  protobuf 134/26 + envío del sound sticker
 ```
