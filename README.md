@@ -43,7 +43,7 @@ pkg update -y && pkg upgrade -y
 pkg install -y nodejs-lts git ffmpeg
 
 # trae el proyecto
-git clone https://github.com/<tu-usuario>/AudioBotWhatsapp.git
+git clone https://github.com/Unk1nown/AudioBotWhatsapp.git
 cd AudioBotWhatsapp
 
 npm install
