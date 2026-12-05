@@ -1,6 +1,11 @@
 # AudioBotWhatsapp 🎵
 
-Bot de WhatsApp pensado para correr en **Termux**: mandas un video con `!audio` y te devuelve el **sticker con el audio de ese video**.
+Bot de WhatsApp pensado para correr en **Termux**, con dos caras:
+
+- **Panel en la terminal** (estilo WhatsApp Web): lista de chats, conversación, enviar mensajes, descargar fotos/videos/audios, responder citando y buscar.
+- **Comandos**: mandas un video con `!audio` y te devuelve el **sticker con el audio de ese video**.
+
+El panel está hecho a mano con secuencias ANSI (sin `blessed`, `ink` ni dependencias extra), así que el consumo es mínimo: ideal para Termux.
 
 ```
 !audio   → sticker + el audio del video
@@ -80,7 +85,40 @@ Deben aparecer `libwebp` y `libopus` (el paquete `ffmpeg` de Termux los trae) y 
 
 ---
 
-## Uso
+## Panel de terminal
+
+Al arrancar (`npm start`) se abre solo si la salida es una terminal (Termux o PC). Mientras no haya sesión muestra el QR; después entra al panel:
+
+```
+ WhatsApp Terminal · 5491111111111
+ CHATS · 2                     │ Los pibes · grupo
+ Los pibes (3)        14:32    │ 14:30 Ana: hola como andan
+   🎬 video (12s)              │ 14:31 Beto: 📷 foto · la costa
+ Mamá                 14:20    │ 14:32 Tú: buenisima
+   llamame cuando puedas       │
+                               │
+↩ llamame cuando puedas › hola  │
+ Tab escribir · Enter enviar · Ctrl+C salir
+```
+
+| Tecla | Qué hace |
+| --- | --- |
+| `Tab` | Cambia de panel: chats → mensajes → escribir |
+| `↑` `↓` | Moverse por los chats o por los mensajes |
+| `Enter` | Abrir el chat seleccionado / enviar el mensaje |
+| `d` | **Descargar** la foto, el video, el audio o el documento del mensaje seleccionado |
+| `r` | Responder citando ese mensaje |
+| `/` | Buscar chats (nombre, número o texto de algún mensaje) |
+| `Esc` | Cancelar la búsqueda, la respuesta o volver a los chats |
+| `Ctrl+C` | Guardar el historial y salir |
+
+Los archivos descargados van a `downloads/` y el historial a `data/history.json` (los dos ignorados por git). El historial se guarda con las claves de descarga, así que puedes bajar una foto de un mensaje viejo incluso después de reiniciar.
+
+En terminales angostas (< 80 columnas) el panel muestra un solo panel a la vez y `Tab` rota entre chats, conversación y entrada.
+
+Si corres el bot sin terminal (por ejemplo con `nohup` o en un servicio), arranca en **modo bot** y solo responde a los comandos, sin panel.
+
+## Comandos de sticker
 
 - Adjunta un video y escribe `!audio` como pie del mensaje, **o** responde a un video con `!audio`.
 - El bot reacciona con ⏳ mientras procesa y ✅ al terminar.
@@ -106,6 +144,8 @@ Deben aparecer `libwebp` y `libopus` (el paquete `ffmpeg` de Termux los trae) y 
 | Bitrate del audio | `-b:a` en `extractAudio()` (`lib/convert.js`) |
 | Ruta de yt-dlp | `YTDLP_PATH=/ruta/yt-dlp npm start` |
 | Cookies para links con login | `YTDLP_COOKIES=/ruta/cookies.txt npm start` |
+| Descargas | carpeta `downloads/` (ruta en `CONFIG.downloadsDir`, `index.js`) |
+| Historial | `data/history.json` |
 | Logs | `LOG_LEVEL=info npm start` |
 
 ---
@@ -117,6 +157,8 @@ Deben aparecer `libwebp` y `libopus` (el paquete `ffmpeg` de Termux los trae) y 
 - **El EXIF `sound-sha256` del WebP no se agrega**: WhatsApp Web lo escribe, pero el vínculo real va en el protobuf. Si en el futuro el servidor lo exige, hay que añadirlo.
 - **Links que fallan**: Instagram, Facebook y algunos videos privados piden sesión. Exporta tus cookies del navegador (formato Netscape) y arranca con `YTDLP_COOKIES=/ruta/cookies.txt npm start`. YouTube a veces pide un `yt-dlp` reciente: `pkg upgrade yt-dlp`.
 - **El video del link se baja a 480p como máximo**: es un sticker de 512 px, no tiene sentido más calidad.
+- **El panel no tiene todo WhatsApp**: no hay llamadas, estados, canales ni ajustes. El historial es el que sincroniza Baileys al vincular (los últimos chats) más todo lo que llegue mientras el bot está prendido.
+- **El panel necesita terminal**: si lo dejas con `&` o `nohup`, corre sin panel y solo atiende comandos.
 - **Formato no oficial y cambiante**: el campo 134 se obtuvo por ingeniería inversa. Una actualización de WhatsApp puede romperlo.
 - **Riesgo de ban**: es una librería no oficial (Baileys). Usa un número que no te importe perder.
 
@@ -126,6 +168,9 @@ Deben aparecer `libwebp` y `libopus` (el paquete `ffmpeg` de Termux los trae) y 
 
 ```
 index.js             conexión, QR, comandos y flujo de cada mensaje
+lib/panel.js         panel TUI (dibujo ANSI, teclas, envío y descargas)
+lib/store.js         historial de chats en JSON con guardado diferido
+lib/message.js       helpers para leer mensajes (texto, media, tipos)
 lib/convert.js       yt-dlp (links) + ffmpeg: video → WebP 512x512, audio → Ogg/Opus
 lib/soundSticker.js  protobuf 134/26 + envío del sound sticker
 ```
